@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PDF → PNG 変換</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.min.mjs" type="module"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: 'Segoe UI', 'Hiragino Sans', 'Meiryo', sans-serif;
+      background: #0f0f23;
+      color: #e0e0e0;
+      min-height: 100vh;
+    }
+
+    .header {
+      background: linear-gradient(135deg, #1a1a3e, #2d1b69);
+      padding: 24px 32px;
+      text-align: center;
+      border-bottom: 2px solid #6c3baa;
+    }
+
+    .header h1 {
+      font-size: 28px;
+      background: linear-gradient(90deg, #a78bfa, #60a5fa);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .header p {
+      margin-top: 6px;
+      color: #9ca3af;
+      font-size: 14px;
+    }
+
+    .container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    /* Drop Zone */
+    .drop-zone {
+      border: 2px dashed #6c3baa;
+      border-radius: 16px;
+      padding: 60px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.3s;
+      background: #1a1a2e;
+      margin-bottom: 24px;
+    }
+
+    .drop-zone:hover, .drop-zone.dragover {
+      border-color: #a78bfa;
+      background: #1f1f3a;
+      transform: scale(1.01);
+    }
+
+    .drop-zone .icon {
+      font-size: 48px;
+      margin-bottom: 12px;
+    }
+
+    .drop-zone p {
+      font-size: 16px;
+      color: #9ca3af;
+    }
+
+    .drop-zone .sub {
+      font-size: 13px;
+      color: #6b7280;
+      margin-top: 6px;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+
+    .controls label {
+      font-size: 14px;
+      color: #9ca3af;
+    }
+
+    .controls select, .controls input[type="number"] {
+      background: #1a1a2e;
+      border: 1px solid #374151;
+      color: #e0e0e0;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+
+    .btn {
+      padding: 10px 20px;
+      border: none;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #7c3aed, #6366f1);
+      color: #fff;
+    }
+
+    .btn-primary:hover { opacity: 0.9; transform: translateY(-1px); }
+    .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+    .btn-success {
+      background: linear-gradient(135deg, #059669, #10b981);
+      color: #fff;
+    }
+
+    .btn-success:hover { opacity: 0.9; }
+
+    .btn-danger {
+      background: #dc2626;
+      color: #fff;
+    }
+
+    /* Status */
+    .status {
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 14px;
+      display: none;
+    }
+
+    .status.info { display: block; background: #1e3a5f; border: 1px solid #2563eb; }
+    .status.success { display: block; background: #1a3d2e; border: 1px solid #059669; }
+    .status.error { display: block; background: #3d1a1a; border: 1px solid #dc2626; }
+
+    /* Progress */
+    .progress-bar {
+      width: 100%;
+      height: 6px;
+      background: #1f2937;
+      border-radius: 3px;
+      margin-bottom: 24px;
+      display: none;
+    }
+
+    .progress-bar.active { display: block; }
+
+    .progress-bar .fill {
+      height: 100%;
+      background: linear-gradient(90deg, #7c3aed, #60a5fa);
+      border-radius: 3px;
+      transition: width 0.3s;
+      width: 0%;
+    }
+
+    /* Page Grid */
+    .page-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 20px;
+      margin-bottom: 24px;
+    }
+
+    .page-card {
+      background: #1a1a2e;
+      border: 1px solid #374151;
+      border-radius: 12px;
+      overflow: hidden;
+      transition: all 0.2s;
+    }
+
+    .page-card:hover {
+      border-color: #6c3baa;
+      transform: translateY(-2px);
+      box-shadow: 0 4px 20px rgba(124, 58, 237, 0.15);
+    }
+
+    .page-card .thumb {
+      width: 100%;
+      aspect-ratio: 210/297;
+      object-fit: contain;
+      background: #fff;
+      display: block;
+    }
+
+    .page-card .info {
+      padding: 12px 16px;
+    }
+
+    .page-card .page-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #a78bfa;
+      margin-bottom: 4px;
+      word-break: break-all;
+    }
+
+    .page-card .page-label {
+      font-size: 12px;
+      color: #6b7280;
+    }
+
+    .page-card .actions {
+      padding: 8px 16px 12px;
+      display: flex;
+      gap: 8px;
+    }
+
+    .page-card .actions .btn {
+      font-size: 12px;
+      padding: 6px 12px;
+      flex: 1;
+    }
+
+    .title-edit {
+      background: #111827;
+      border: 1px solid #4b5563;
+      color: #e0e0e0;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 13px;
+      width: 100%;
+      margin-top: 4px;
+    }
+
+    .title-edit:focus {
+      outline: none;
+      border-color: #7c3aed;
+    }
+
+    /* Bulk actions */
+    .bulk-actions {
+      display: none;
+      gap: 12px;
+      align-items: center;
+      padding: 16px;
+      background: #1a1a2e;
+      border-radius: 12px;
+      margin-bottom: 24px;
+      border: 1px solid #374151;
+    }
+
+    .bulk-actions.active { display: flex; flex-wrap: wrap; }
+
+    .file-info {
+      background: #1a1a2e;
+      border: 1px solid #374151;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+      display: none;
+    }
+
+    .file-info.active { display: block; }
+
+    .file-info h3 {
+      font-size: 16px;
+      color: #a78bfa;
+      margin-bottom: 6px;
+    }
+
+    .file-info .meta {
+      font-size: 13px;
+      color: #6b7280;
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <h1>PDF → PNG 変換ツール</h1>
+  <p>PDFをアップロードして、各ページをPNG画像に変換。タイトルを自動検出して命名します。</p>
+</div>
+
+<div class="container">
+  <!-- Drop Zone -->
+  <div class="drop-zone" id="dropZone">
+    <div class="icon">📄</div>
+    <p>PDFファイルをドラッグ＆ドロップ、またはクリックして選択</p>
+    <p class="sub">複数ファイル対応</p>
+  </div>
+  <input type="file" id="fileInput" accept=".pdf" multiple hidden>
+
+  <!-- File Info -->
+  <div class="file-info" id="fileInfo">
+    <h3 id="fileName"></h3>
+    <div class="meta" id="fileMeta"></div>
+  </div>
+
+  <!-- Status -->
+  <div class="status" id="status"></div>
+
+  <!-- Progress -->
+  <div class="progress-bar" id="progressBar">
+    <div class="fill" id="progressFill"></div>
+  </div>
+
+  <!-- Controls -->
+  <div class="controls" id="controlsSection" style="display:none;">
+    <label>解像度:</label>
+    <select id="scaleSelect">
+      <option value="1">標準 (1x)</option>
+      <option value="1.5">高画質 (1.5x)</option>
+      <option value="2" selected>最高画質 (2x)</option>
+      <option value="3">超高画質 (3x)</option>
+    </select>
+  </div>
+
+  <!-- Bulk Actions -->
+  <div class="bulk-actions" id="bulkActions">
+    <span style="font-size:14px; color:#9ca3af;">一括操作:</span>
+    <button class="btn btn-success" onclick="downloadAll()">全ページをダウンロード</button>
+    <button class="btn btn-primary" onclick="downloadAllZip()">ZIPでまとめてダウンロード</button>
+  </div>
+
+  <!-- Page Grid -->
+  <div class="page-grid" id="pageGrid"></div>
+</div>
+
+<script type="module">
+  // PDF.js setup
+  const pdfjsLib = await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.min.mjs');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.worker.min.mjs';
+
+  const dropZone = document.getElementById('dropZone');
+  const fileInput = document.getElementById('fileInput');
+  const pageGrid = document.getElementById('pageGrid');
+  const statusEl = document.getElementById('status');
+  const progressBar = document.getElementById('progressBar');
+  const progressFill = document.getElementById('progressFill');
+  const bulkActions = document.getElementById('bulkActions');
+  const controlsSection = document.getElementById('controlsSection');
+  const fileInfo = document.getElementById('fileInfo');
+
+  let allPages = []; // { title, dataUrl, pageNum, pdfTitle }
+
+  // Circled numbers for naming
+  const circledNums = ['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩',
+    '⑪','⑫','⑬','⑭','⑮','⑯','⑰','⑱','⑲','⑳',
+    '㉑','㉒','㉓','㉔','㉕','㉖','㉗','㉘','㉙','㉚'];
+
+  function getCircledNum(n) {
+    return n <= circledNums.length ? circledNums[n - 1] : `(${n})`;
+  }
+
+  // Drop zone events
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    const files = [...e.dataTransfer.files].filter(f => f.type === 'application/pdf');
+    if (files.length) processFiles(files);
+  });
+  fileInput.addEventListener('change', () => {
+    if (fileInput.files.length) processFiles([...fileInput.files]);
+  });
+
+  function setStatus(msg, type = 'info') {
+    statusEl.textContent = msg;
+    statusEl.className = `status ${type}`;
+  }
+
+  function setProgress(pct) {
+    progressBar.classList.add('active');
+    progressFill.style.width = pct + '%';
+  }
+
+  // Extract title from text content
+  function extractTitle(textItems) {
+    if (!textItems || textItems.length === 0) return null;
+
+    // Sort by vertical position (top of page first), then by font size
+    // Group items by similar Y position (same line)
+    const lines = [];
+    let currentLine = [];
+    let lastY = null;
+
+    for (const item of textItems) {
+      if (!item.str.trim()) continue;
+      const y = Math.round(item.transform[5]);
+      if (lastY === null || Math.abs(y - lastY) > 5) {
+        if (currentLine.length) lines.push({ y: lastY, items: [...currentLine] });
+        currentLine = [item];
+        lastY = y;
+      } else {
+        currentLine.push(item);
+      }
+    }
+    if (currentLine.length) lines.push({ y: lastY, items: [...currentLine] });
+
+    // Sort lines by Y position descending (PDF coordinate system: bottom = 0)
+    lines.sort((a, b) => b.y - a.y);
+
+    // Find the first line with substantial text (likely the title)
+    // Prefer lines with larger font sizes
+    let bestLine = null;
+    let bestFontSize = 0;
+
+    // Check top portion of lines for the largest text
+    const topLines = lines.slice(0, Math.min(10, lines.length));
+
+    for (const line of topLines) {
+      const text = line.items.map(i => i.str).join('').trim();
+      if (text.length < 2 || text.length > 100) continue;
+      // Skip lines that look like page numbers, dates, headers
+      if (/^\d+$/.test(text)) continue;
+      if (/^(page|ページ|\d+\/\d+)$/i.test(text)) continue;
+
+      const avgFontSize = line.items.reduce((sum, i) => sum + (i.transform[0] || 12), 0) / line.items.length;
+      if (avgFontSize > bestFontSize) {
+        bestFontSize = avgFontSize;
+        bestLine = text;
+      }
+    }
+
+    // Fallback: use first meaningful text line
+    if (!bestLine) {
+      for (const line of lines) {
+        const text = line.items.map(i => i.str).join('').trim();
+        if (text.length >= 2 && text.length <= 80 && !/^\d+$/.test(text)) {
+          bestLine = text;
+          break;
+        }
+      }
+    }
+
+    return bestLine;
+  }
+
+  async function processFiles(files) {
+    allPages = [];
+    pageGrid.innerHTML = '';
+    bulkActions.classList.remove('active');
+    const scale = parseFloat(document.getElementById('scaleSelect').value);
+
+    for (const file of files) {
+      setStatus(`読み込み中: ${file.name}...`, 'info');
+
+      const arrayBuffer = await file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      const totalPages = pdf.numPages;
+
+      // Get PDF metadata title
+      const metadata = await pdf.getMetadata().catch(() => null);
+      let pdfTitle = metadata?.info?.Title || null;
+
+      // Show file info
+      document.getElementById('fileName').textContent = file.name;
+      document.getElementById('fileMeta').textContent = `${totalPages}ページ | ${(file.size / 1024).toFixed(1)} KB`;
+      fileInfo.classList.add('active');
+      controlsSection.style.display = 'flex';
+
+      // Extract title from first page if no metadata title
+      const firstPage = await pdf.getPage(1);
+      const firstTextContent = await firstPage.getTextContent();
+      const detectedTitle = extractTitle(firstTextContent.items);
+      const docTitle = pdfTitle || detectedTitle || file.name.replace(/\.pdf$/i, '');
+
+      // Sanitize title for filenames
+      const safeTitle = docTitle.replace(/[\\/:*?"<>|]/g, '_').trim();
+
+      setStatus(`変換中: ${file.name} (${totalPages}ページ)...`, 'info');
+
+      for (let i = 1; i <= totalPages; i++) {
+        setProgress((i / totalPages) * 100);
+
+        const page = await pdf.getPage(i);
+        const viewport = page.getViewport({ scale });
+
+        const canvas = document.createElement('canvas');
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext('2d');
+
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        const dataUrl = canvas.toDataURL('image/png');
+
+        // Generate filename: タイトル① format
+        const pageLabel = totalPages === 1
+          ? safeTitle
+          : `${safeTitle}${getCircledNum(i)}`;
+
+        // Extract page-specific title for display
+        let pageTitle = pageLabel;
+        if (i > 1) {
+          const textContent = await page.getTextContent();
+          const pageDetectedTitle = extractTitle(textContent.items);
+          if (pageDetectedTitle) {
+            pageTitle = pageDetectedTitle;
+          }
+        } else {
+          pageTitle = detectedTitle || docTitle;
+        }
+
+        const pageData = {
+          title: pageTitle,
+          fileName: pageLabel,
+          dataUrl,
+          pageNum: i,
+          pdfTitle: docTitle,
+          totalPages
+        };
+        allPages.push(pageData);
+
+        // Create card
+        const card = createPageCard(pageData, allPages.length - 1);
+        pageGrid.appendChild(card);
+      }
+    }
+
+    setStatus(`変換完了！ ${allPages.length}ページのPNG画像を生成しました。`, 'success');
+    progressBar.classList.remove('active');
+    if (allPages.length > 1) bulkActions.classList.add('active');
+  }
+
+  function createPageCard(pageData, index) {
+    const card = document.createElement('div');
+    card.className = 'page-card';
+    card.innerHTML = `
+      <img class="thumb" src="${pageData.dataUrl}" alt="Page ${pageData.pageNum}">
+      <div class="info">
+        <div class="page-label">ページ ${pageData.pageNum} / ${pageData.totalPages}</div>
+        <div class="page-title" title="${pageData.title}">${pageData.title}</div>
+        <input class="title-edit" type="text" value="${pageData.fileName}" data-index="${index}"
+               placeholder="ファイル名を編集">
+      </div>
+      <div class="actions">
+        <button class="btn btn-primary" onclick="downloadPage(${index})">ダウンロード</button>
+        <button class="btn btn-success" onclick="previewPage(${index})">プレビュー</button>
+      </div>
+    `;
+
+    // Listen for title edits
+    const input = card.querySelector('.title-edit');
+    input.addEventListener('change', (e) => {
+      allPages[index].fileName = e.target.value;
+    });
+
+    return card;
+  }
+
+  // Download single page
+  window.downloadPage = function(index) {
+    const page = allPages[index];
+    const input = document.querySelectorAll('.title-edit')[index];
+    const fileName = (input?.value || page.fileName) + '.png';
+
+    const link = document.createElement('a');
+    link.download = fileName;
+    link.href = page.dataUrl;
+    link.click();
+  };
+
+  // Preview page in new tab
+  window.previewPage = function(index) {
+    const page = allPages[index];
+    const win = window.open();
+    win.document.write(`
+      <html><head><title>${page.fileName}</title>
+      <style>body{margin:0;background:#222;display:flex;justify-content:center;align-items:start;min-height:100vh;}
+      img{max-width:100%;height:auto;}</style></head>
+      <body><img src="${page.dataUrl}"></body></html>
+    `);
+  };
+
+  // Download all pages individually
+  window.downloadAll = function() {
+    allPages.forEach((_, i) => {
+      setTimeout(() => window.downloadPage(i), i * 200);
+    });
+  };
+
+  // Download as ZIP (using JSZip loaded dynamically)
+  window.downloadAllZip = async function() {
+    setStatus('ZIP作成中...', 'info');
+
+    // Load JSZip dynamically
+    if (!window.JSZip) {
+      const script = document.createElement('script');
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js';
+      document.head.appendChild(script);
+      await new Promise(resolve => script.onload = resolve);
+    }
+
+    const zip = new JSZip();
+    const inputs = document.querySelectorAll('.title-edit');
+
+    allPages.forEach((page, i) => {
+      const fileName = (inputs[i]?.value || page.fileName) + '.png';
+      const data = page.dataUrl.split(',')[1];
+      zip.file(fileName, data, { base64: true });
+    });
+
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const link = document.createElement('a');
+    link.download = (allPages[0]?.pdfTitle || 'converted') + '_PNG.zip';
+    link.href = URL.createObjectURL(blob);
+    link.click();
+    URL.revokeObjectURL(link.href);
+
+    setStatus('ZIPダウンロード完了！', 'success');
+  };
+</script>
+
+</body>
+</html>
